@@ -22,8 +22,8 @@ static IP, no cloud VM. It works behind carrier-grade NAT and keeps running with
 
 - **Nothing listens on the internet.** Tailscale connects outwards, so the router needs no port
   forwards. Admin access (SSH with keys only, Screen Sharing) is reachable from your tailnet only.
-- **One front door.** Caddy is the only container with published ports, and both are bound to
-  loopback. Services join the `edge` network and publish nothing.
+- **One front door.** Caddy is the only container with published ports, and all of them are
+  bound to loopback. Services join the `edge` network and publish nothing.
 - **Private by default.** A service is reachable from your tailnet only, unless you deliberately
   put its Caddy file in `public/` (Funnel's `ts.net` name) or `cloudflare/` (your own domain).
 - **Comes back by itself.** The Mac never sleeps and logs in automatically after a restart or a

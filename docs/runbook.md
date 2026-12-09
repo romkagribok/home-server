@@ -151,12 +151,12 @@ Rules:
 1. One directory and one Compose project per service, with its own named volumes and `.env`.
 2. A service publishes no ports. It joins the external Docker network `edge`, and Caddy reaches
    it by container name.
-3. Caddy is the only container with published ports, and both are bound to loopback. Never
+3. Caddy is the only container with published ports, and all of them are bound to loopback. Never
    publish a port without the `127.0.0.1:` prefix.
 4. A service is private unless a file for it is deliberately placed in `public/` or
    `cloudflare/`.
 
-There are two doors because Tailscale Funnel publishes a whole port: pointing it at a single
+The private and public doors are separate because Tailscale Funnel publishes a whole port: pointing it at a single
 Caddy site would make every service public.
 
 | Door | Caddy site | Host port | Tailscale | Address | Who |
