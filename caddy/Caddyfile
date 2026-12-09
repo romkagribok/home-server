@@ -1,0 +1,11 @@
+{
+	auto_https off
+}
+# Private door: tailnet only (tailscale serve → 127.0.0.1:8080)
+:80 {
+	import sites/*.caddy
+}
+# Public door: the internet (tailscale funnel → 127.0.0.1:8081)
+:81 {
+	import public/*.caddy
+}
