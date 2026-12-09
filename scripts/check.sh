@@ -38,7 +38,12 @@ check  "VM mount read-only"      'writable: false'                   grep -A2 '^
 check  "caddy up"                '^Up'                               docker ps --filter name='^caddy$' --format '{{.Status}}'
 refute "no port published beyond loopback" '0\.0\.0\.0|:::'          docker ps --format '{{.Ports}}'
 check  "private door served"     'proxy http://127.0.0.1:8080'       tailscale serve status
+if command -v cloudflared >/dev/null; then
+  check "cloudflared running"     '^[0-9]+'                          pgrep -x cloudflared
+  check "cloudflare tunnel connected" '"readyConnections":[1-9]'     curl -s --max-time 5 http://127.0.0.1:20241/ready
+fi
 print -r -- "--    FileVault: $(fdesetup status)"
+print -r -- "--    cloudflare door: $(command -v cloudflared >/dev/null && print installed || print not installed)"
 print -r -- "--    public door (funnel → 127.0.0.1:8081): $(tailscale funnel status 2>&1 | grep -q 127.0.0.1:8081 && print on || print off)"
 print -r -- "--    non-loopback TCP listeners (expect sshd, screensharing, tailscaled, limactl *:53):"
 lsof -nP -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR>1 && $9 !~ /^127\.0\.0\.1:/ {print "        " $1, $9}' | sort -u

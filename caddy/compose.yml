@@ -6,10 +6,12 @@ services:
     ports:
       - "127.0.0.1:8080:80"
       - "127.0.0.1:8081:81"
+      - "127.0.0.1:8082:82"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./sites:/etc/caddy/sites:ro
       - ./public:/etc/caddy/public:ro
+      - ./cloudflare:/etc/caddy/cloudflare:ro
     networks: [edge]
 networks:
   edge:
