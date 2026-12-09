@@ -4,18 +4,18 @@ Turn a spare Mac into a secure, always-on home server for your own projects: no 
 static IP, no cloud VM. It works behind carrier-grade NAT and keeps running with the lid closed.
 
 ```text
-            internet                          your devices (tailnet)
-               │                                       │
-   tailscale funnel :443                     tailscale serve :8443
-               │                                       │
-               ▼                                       ▼
-        127.0.0.1:8081                          127.0.0.1:8080
-               └──────────────► caddy ◄────────────────┘
-                     :81 public/*.caddy   :80 sites/*.caddy
-                                  │
-                         docker network "edge"
-                        ┌─────────┼─────────┐
-                     service   service   service      (no published ports)
+     internet              internet (your domain)           your devices (tailnet)
+        │                          │                                 │
+ tailscale funnel :443      Cloudflare ─► cloudflared        tailscale serve :8443
+        │                          │                                 │
+        ▼                          ▼                                 ▼
+  127.0.0.1:8081            127.0.0.1:8082                    127.0.0.1:8080
+        └───────────────────────► caddy ◄────────────────────────────┘
+               :81 public/*.caddy   :82 cloudflare/*.caddy   :80 sites/*.caddy
+                                      │
+                             docker network "edge"
+                            ┌─────────┼─────────┐
+                         service   service   service      (no published ports)
 ```
 
 ## How it holds up
@@ -25,7 +25,7 @@ static IP, no cloud VM. It works behind carrier-grade NAT and keeps running with
 - **One front door.** Caddy is the only container with published ports, and both are bound to
   loopback. Services join the `edge` network and publish nothing.
 - **Private by default.** A service is reachable from your tailnet only, unless you deliberately
-  put its Caddy file in `public/`.
+  put its Caddy file in `public/` (Funnel's `ts.net` name) or `cloudflare/` (your own domain).
 - **Comes back by itself.** The Mac never sleeps and logs in automatically after a restart or a
   power cut. Colima and the containers start at login, and macOS updates install themselves.
 - **Minimal VM sharing.** The Linux VM sees only `/opt/srv`, read-only, not your home folder.
@@ -38,7 +38,8 @@ The trade-off: FileVault is off so the machine can log in by itself. The
 | Path | What |
 |---|---|
 | [`docs/runbook.md`](docs/runbook.md) | Build the machine, Tailscale, Colima, the service layout, updates |
-| [`caddy/`](caddy) | The shared Caddy: `compose.yml`, `Caddyfile`, empty `sites/` and `public/` |
+| [`caddy/`](caddy) | The shared Caddy: `compose.yml`, `Caddyfile`, empty `sites/`, `public/` and `cloudflare/` |
+| [`cloudflared/config.yml`](cloudflared/config.yml) | Optional Cloudflare Tunnel for your own domains: sends everything to Caddy |
 | [`ssh/000-keys-only.conf`](ssh/000-keys-only.conf) | sshd drop-in that turns off password logins |
 | [`scripts/check.sh`](scripts/check.sh) | Read-back over SSH: every setting, `ok`/`FAIL`, non-zero exit on failure |
 

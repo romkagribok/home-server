@@ -142,6 +142,7 @@ brew services start colima             # ~/Library/LaunchAgents/sh.brew.colima.p
   caddy/        compose.yml, Caddyfile        (from this repo's caddy/)
                 sites/<service>.caddy         private door
                 public/<service>.caddy        public door
+                cloudflare/<service>.caddy    Cloudflare door (custom domains, optional)
   <service>/    compose.yml, .env (mode 600)
 ```
 
@@ -152,7 +153,8 @@ Rules:
    it by container name.
 3. Caddy is the only container with published ports, and both are bound to loopback. Never
    publish a port without the `127.0.0.1:` prefix.
-4. A service is private unless a file for it is deliberately placed in `public/`.
+4. A service is private unless a file for it is deliberately placed in `public/` or
+   `cloudflare/`.
 
 There are two doors because Tailscale Funnel publishes a whole port: pointing it at a single
 Caddy site would make every service public.
@@ -161,6 +163,7 @@ Caddy site would make every service public.
 |---|---|---|---|---|---|
 | Private | `:80`, imports `sites/*.caddy` | `127.0.0.1:8080` | `tailscale serve --bg --https=8443 8080` | `https://homeserver.<tailnet>.ts.net:8443` | Your tailnet |
 | Public | `:81`, imports `public/*.caddy` | `127.0.0.1:8081` | `tailscale funnel --bg --https=443 8081` | `https://homeserver.<tailnet>.ts.net` | The internet |
+| Cloudflare | `:82`, imports `cloudflare/*.caddy`, else 404 | `127.0.0.1:8082` | none: `cloudflared` (section 5, Cloudflare door) | Your own domains | The internet |
 
 TLS ends in `tailscaled` on the host, and the hop to Caddy is loopback. Funnel is a beta
 feature: it listens only on ports 443, 8443 and 10000, gives you this one hostname and has
@@ -202,6 +205,54 @@ networks:
     external: true
 ```
 
+### Cloudflare door (custom domains)
+
+Optional. Funnel gives you one `ts.net` name; for your own domain, a Cloudflare Tunnel sends
+visitors to Caddy's `:82`. It needs a domain whose DNS is on Cloudflare (free plan).
+
+How it fits the rules: `cloudflared` runs on the Mac, not on `edge`, so it can reach only
+`127.0.0.1:8082`, never a service directly. Its config sends every hostname to Caddy, and only
+the files in `cloudflare/` decide which service answers; any other hostname gets 404. Cloudflare
+ends TLS for your domain and so sees the traffic in clear.
+
+Set it up once, on the server. `tunnel login` prints a URL: open it in any browser, sign in and
+pick the domain.
+
+```bash
+brew install cloudflared
+cloudflared tunnel login                    # writes ~/.cloudflared/cert.pem
+cloudflared tunnel create homeserver        # prints the tunnel UUID, writes ~/.cloudflared/<UUID>.json
+
+sudo mkdir -p /etc/cloudflared
+sudo install -m 600 -o root -g wheel ~/.cloudflared/<UUID>.json /etc/cloudflared/
+sed "s/<TUNNEL-UUID>/<UUID>/g" cloudflared/config.yml | sudo tee /etc/cloudflared/config.yml >/dev/null
+sudo cloudflared --config /etc/cloudflared/config.yml tunnel ingress validate
+sudo cloudflared service install            # LaunchDaemon com.cloudflare.cloudflared, starts at boot
+# The installed daemon runs bare `cloudflared` (prints usage, exits). Give it the tunnel:
+P=/Library/LaunchDaemons/com.cloudflare.cloudflared.plist
+sudo plutil -replace ProgramArguments -json '["/opt/homebrew/bin/cloudflared","--config","/etc/cloudflared/config.yml","--no-autoupdate","tunnel","run"]' $P
+sudo launchctl bootout system $P; sudo launchctl bootstrap system $P
+curl -s http://127.0.0.1:20241/ready        # {"status":200,"readyConnections":4,...}
+rm ~/.cloudflared/<UUID>.json               # the root-owned copy is the one in use
+```
+
+Running `cloudflared service install` again rewrites the plist; repeat the `plutil` line after it.
+`--no-autoupdate` because Homebrew owns updates (section 6).
+
+(`cloudflared/config.yml` comes from this repo; copy it to the server first.) Logs:
+`/Library/Logs/com.cloudflare.cloudflared.err.log`. Keep `~/.cloudflared/cert.pem`: it is what
+lets you create DNS routes; anyone holding it can manage tunnels on your account.
+
+Add a hostname for a service:
+
+```bash
+ssh homeserver 'cloudflared tunnel route dns homeserver example.com'     # CNAME to the tunnel
+ssh homeserver 'printf "@example host example.com\nhandle @example {\n\treverse_proxy <service>:<port>\n}\n" > /opt/srv/caddy/cloudflare/<service>.caddy'
+ssh homeserver 'docker compose -f /opt/srv/caddy/compose.yml restart'
+```
+
+Give each file's matcher a unique name (`@example`): all files share one Caddy site.
+
 Monitoring and backups belong to each service, because only the service knows what healthy
 means and which data matters.
 
@@ -212,6 +263,7 @@ means and which data matters.
 | macOS | Automatic (section 2, step 4) | By itself; services come back through automatic login |
 | Tailscale | `brew upgrade tailscale && sudo brew services restart tailscale` | No. Do it from the home network or with Screen Sharing ready: it drops the tailnet briefly |
 | Colima, Docker clients | `brew upgrade colima docker docker-compose && brew services restart colima` | Containers restart |
+| cloudflared | `brew upgrade cloudflared && sudo launchctl kickstart -k system/com.cloudflare.cloudflared` | Tunnel reconnects in seconds |
 | Caddy | Change the image tag in `caddy/compose.yml`, then `docker compose up -d` | Caddy only |
 | Service images | Per service | Per service |
 
@@ -226,7 +278,8 @@ scripts/check.sh homeserver
 It reads back every setting above over SSH, changes nothing, prints `ok` or `FAIL` per line,
 and exits non-zero if anything failed. It also lists the TCP listeners that are not on loopback.
 Expect only sshd, Screen Sharing, `tailscaled`, and `limactl` on `*:53` (Colima's DNS, which is
-reachable from your home network only).
+reachable from your home network only). With the Cloudflare door installed it also checks that
+`cloudflared` runs and its tunnel is connected.
 
 After the first build, also test what the script cannot:
 

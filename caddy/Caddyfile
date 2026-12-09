@@ -9,3 +9,10 @@
 :81 {
 	import public/*.caddy
 }
+# Cloudflare door: custom domains (cloudflared → 127.0.0.1:8082). Each file matches its own hostnames.
+:82 {
+	import cloudflare/*.caddy
+	handle {
+		respond 404
+	}
+}

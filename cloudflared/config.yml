@@ -1,0 +1,7 @@
+# /etc/cloudflared/config.yml (root-owned). Locally managed Cloudflare Tunnel.
+# Every hostname goes to Caddy's Cloudflare door; which site answers is decided only by
+# the files in /opt/srv/caddy/cloudflare/. Unknown hostnames get 404 from Caddy.
+tunnel: <TUNNEL-UUID>
+credentials-file: /etc/cloudflared/<TUNNEL-UUID>.json
+ingress:
+  - service: http://127.0.0.1:8082
